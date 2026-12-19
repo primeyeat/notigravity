@@ -12,7 +12,7 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::os::windows::ffi::OsStrExt;
 use std::time::{SystemTime, UNIX_EPOCH};
-use windows::core::PWSTR;
+use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::Foundation::CloseHandle;
 use windows::Win32::System::Threading::{
     CreateProcessW, CREATE_NO_WINDOW, DETACHED_PROCESS, PROCESS_INFORMATION, STARTUPINFOW,
@@ -121,6 +121,7 @@ fn spawn_detached_toast(toast: &ToastPayload) {
     ));
 
     if fs::write(&tmp_path, serialized).is_ok() {
+        let exe_wide: Vec<u16> = exe.as_os_str().encode_wide().chain(Some(0)).collect();
         let cmdline = format!("\"{}\" show \"{}\"", exe.display(), tmp_path.display());
         let mut wide: Vec<u16> = OsStr::new(&cmdline).encode_wide().chain(Some(0)).collect();
         let si = STARTUPINFOW {
@@ -130,7 +131,7 @@ fn spawn_detached_toast(toast: &ToastPayload) {
         let mut pi = PROCESS_INFORMATION::default();
         unsafe {
             if CreateProcessW(
-                None,
+                PCWSTR(exe_wide.as_ptr()),
                 PWSTR(wide.as_mut_ptr()),
                 None,
                 None,

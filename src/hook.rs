@@ -279,7 +279,11 @@ fn fetch_conversation_title(conversation_id: &str) -> Option<String> {
     let csrf = std::env::var("ANTIGRAVITY_CSRF_TOKEN").ok()?;
     let addr = addr.trim();
     let csrf = csrf.trim();
-    if addr.is_empty() || csrf.is_empty() {
+    if addr.is_empty()
+        || csrf.is_empty()
+        || addr.contains(['\r', '\n'])
+        || csrf.contains(['\r', '\n'])
+    {
         return None;
     }
 
@@ -289,6 +293,12 @@ fn fetch_conversation_title(conversation_id: &str) -> Option<String> {
     } else {
         addr.to_string()
     };
+
+    let sock_addr: std::net::SocketAddr = connect_addr.parse().ok()?;
+    // Defense-in-depth: never send the local CSRF token anywhere off loopback.
+    if !sock_addr.ip().is_loopback() {
+        return None;
+    }
 
     let body = serde_json::json!({ "conversationId": conversation_id }).to_string();
     let req = format!(
@@ -303,7 +313,6 @@ fn fetch_conversation_title(conversation_id: &str) -> Option<String> {
         body.len()
     );
 
-    let sock_addr: std::net::SocketAddr = connect_addr.parse().ok()?;
     let mut stream = TcpStream::connect_timeout(&sock_addr, Duration::from_millis(150)).ok()?;
     let _ = stream.set_read_timeout(Some(Duration::from_millis(150)));
     let _ = stream.set_write_timeout(Some(Duration::from_millis(150)));
